@@ -27,6 +27,9 @@ waits for the page underneath to finish moving.
 - **Drawn, not recorded — or recorded, when you want.** An element in the air is drawn by a
   `FlightPaint` you write (sharp at every size, no layout), or flown as the screen's own drawing with
   `recordedFlightAnchor` (a title at two type scales, cross-faded as it grows).
+- **Panes.** A panel beside a page or a sheet over it, with the page underneath still alive, is a
+  `FlightPane`: a presence on a spring that a finger can hold and predictive back can close, and a place
+  elements fly to and from like any page.
 - **Cheap.** One frame loop, running only while something flies. A frame of flight redraws one overlay:
   no recomposition, no layout, not even the pages' own drawing.
 - **Lands exactly.** It rides lists that scroll under it, and lands on its anchor only once the anchor's
@@ -113,7 +116,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts of your app
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-flight:1.1.1")
+    implementation("com.github.angelomarzocchi:compose-flight:1.2.0")
 }
 ```
 
