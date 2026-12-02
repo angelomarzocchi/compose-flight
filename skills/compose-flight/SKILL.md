@@ -145,6 +145,14 @@ val SlideFromEnd = PageMotion { presence, _, _ -> translationX = size.width * (1
   (pixels per second over the distance a whole presence covers), positive towards open. While it is
   held the element hangs between its two ends, as far along as the pane is. Always release: put it in
   a `finally` if the gesture can be cancelled. `pane.nudge(velocity)` shows a closed pane for a moment.
+- **Dragging the pane from inside its own content** (a finger on the panel pulls the panel): the content
+  moves under the finger, and Compose (ui 1.12) does not deliver a move to a node whose position, as the
+  node sees it, has not changed. The pane then gets every other event, follows the finger at half speed and
+  reads its fling wrong. Set `ComposeUiFlags.isTriggerMoveEventsWhenLocationHasNotChangedEnabled = true`
+  once at start-up (Compose's own fix, off by default in 1.12), move the pane by `positionChange()`, and
+  measure the finger with `VelocityTracker.addPointerInputChange` from the down event on — never
+  `addPosition(change.position)`, which on a moving node reads a fraction of the speed, or its opposite.
+  A gesture that starts on what does not move (the page under the pane) has none of this.
 - **Back** closes an open pane predictively; pass `backEnabled = false` to handle it yourself. A
   `BackHandler` composed inside the content, or after the pane, comes first when enabled.
 - **Never read `pane.presence` in composition**: it changes every frame. Read it in `graphicsLayer` or
@@ -187,4 +195,5 @@ off within ~3 frames of the back stack changing (composition, layout of the new 
 | Element flies under the top bar but should be over it | Use `FlightLayer.Chrome` and a `FlightOverlay` outside the Scaffold. |
 | Controls over the element vanish the frame it takes off | The element in the air is drawn over the screen. Fade them first and gate take-off with `canLeave`. |
 | A `FlightLayer.Local` element disappears in flight | No `FlightOverlay(state, FlightLayer.Local)` composed, or two anchors of the key on different layers. |
+| A pane dragged from its own content lags the finger, or a quick fling is not taken | Compose drops moves to a node that moves with the finger: see "Dragging the pane from inside its own content". |
 | The screen recomposes every frame of a pane's motion | `pane.presence` (or `isVisible`) read in composition: read it in a draw lambda or through `derivedStateOf`. |
