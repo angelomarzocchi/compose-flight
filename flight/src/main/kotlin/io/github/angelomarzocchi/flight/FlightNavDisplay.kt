@@ -9,6 +9,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.navigation3.runtime.NavEntry
@@ -136,11 +137,34 @@ public val DefaultPageMotion: PageMotion = PageMotion { presence, arriving, back
  * it is, frame to frame.
  */
 @Stable
-internal class FlightPage(val key: Any) {
+internal class FlightPage(val key: Any, val pane: FlightPaneState? = null, val parent: FlightPage? = null) {
     var coordinates: LayoutCoordinates? = null
+
+    /**
+     * Where the page rests, outside its own motion: a pane's own box. Null for the navigation's pages,
+     * which all rest where the navigation is.
+     */
+    var rest: LayoutCoordinates? = null
 
     /** How much of the page is left, 0 to 1: its presence, for what is in the air on its behalf. */
     var shown: State<Float>? = null
+
+    /** How many panes up from the navigation's pages: what is on a pane is over what is under it. */
+    val depth: Int = if (pane == null) 0 else (parent?.depth ?: 0) + 1
+
+    /**
+     * On top, for an element to go to: one of the navigation's [current] pages, or a pane that is
+     * open over one. Reads snapshot state.
+     */
+    fun stands(current: Set<Any>): Boolean =
+        if (pane == null) key in current else pane.isOpen && parent?.stands(current) != false
+
+    /** In a hand, over a page that is on top: its elements hang between it and what is under. */
+    fun isHeld(current: Set<Any>): Boolean = pane?.isHeld == true && parent?.stands(current) != false
+
+    /** Where it rests, in the host's pixels: the navigation's [pagesOrigin], or its own box. */
+    fun origin(host: LayoutCoordinates, pagesOrigin: Offset): Offset =
+        rest?.takeIf { it.isAttached }?.let { host.localPositionOf(it, Offset.Zero) } ?: pagesOrigin
 }
 
 /** The page an anchor is on; null outside a navigation entry, where an anchor is on no page. */

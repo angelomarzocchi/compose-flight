@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0
+
+- **New**: `FlightPane` and `FlightPaneState` — a layer that comes and goes over a page without the back
+  stack knowing: a panel beside the page, a sheet over it, with the page under it still composed and
+  alive. It has a presence on a spring, like a page: `open()` and `close()` turn it round from where it
+  is, at the speed it has. A finger can take it (`hold`, `dragTo`, `release` with the finger's speed),
+  `nudge` shows a closed one for a moment, and back closes an open one predictively, the presence
+  following the gesture. To Flight a pane is a page on top of its page: an element with one end on the
+  pane and one under it flies between the two as the pane opens and closes, and hangs between them, as
+  far along as the pane is, while a hand holds it.
+- **New**: `FlightAnchor.canLeave`. An end can keep its element until what the screen draws over it is
+  out of the way: in the air the element is drawn over the screen, so controls on a picture would vanish
+  the frame it takes off. The mirror of `canLand`.
+- **New**: `FlightLayer.Local`. Flights drawn by a `FlightOverlay` the screen places among its own
+  layers — over a pane that slides in, under the sheet that opens above it — rather than over everything.
+- A screen composed with its pane already in place (come back to, or restored) has the element on the
+  pane from the first frame, rather than flying there.
+
 ## 1.1.1
 
 - JitPack builds the library again: use this version. 1.1.0 was tagged but never built, so it cannot be installed.

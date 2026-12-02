@@ -252,6 +252,14 @@ public enum class FlightLayer {
      * top bar opening a profile. Drawn by a [FlightOverlay] you place yourself, over the chrome.
      */
     Chrome,
+
+    /**
+     * At a depth of the screen's own choosing: drawn by a [FlightOverlay] the screen places among its
+     * own layers — over a pane that slides in, under the sheet that opens above it. For an element
+     * that flies between a page and a [FlightPane] on it, which the host's own overlay would draw over
+     * everything the screen has. One such overlay at a time: two composed together both draw.
+     */
+    Local,
 }
 
 /**
@@ -338,6 +346,15 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
     public var canLand: () -> Boolean = { true }
 
     /**
+     * Whether the element may take off from here now; until then it stays, drawn by the screen. For an
+     * end with something of the screen's drawn over it — controls on a picture: in the air the element
+     * is drawn over them, so they would vanish the frame it takes off. Fade them first, and let it go
+     * once they are gone. Asked on every frame it would take off, so it can read anything; give it
+     * something that comes true, or the element never leaves.
+     */
+    public var canLeave: () -> Boolean = { true }
+
+    /**
      * Whether the element has another end to fly to or from, laid out. Such an element should stay out of
      * any fade of its screen's: it would take off dimmed and turn whole in the air. Reads snapshot state.
      */
@@ -357,8 +374,18 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
         return flight.home !== this
     }
 
-    /** On one of [pages]: false for an anchor that is on no page at all. */
-    internal fun isOn(pages: Set<Any>): Boolean = page?.let { it.key in pages } == true
+    /** On one of the navigation's [pages]: false for an anchor on a pane, or on no page at all. */
+    internal fun isOn(pages: Set<Any>): Boolean = page?.let { it.pane == null && it.key in pages } == true
+
+    /** On top, for the element to go to: on one of the [current] pages, or on a pane open over one. */
+    internal fun stands(current: Set<Any>): Boolean = page?.stands(current) == true
+
+    /** On a pane a hand is holding. */
+    internal fun isInHand(current: Set<Any>): Boolean = page?.isHeld(current) == true
+
+    /** How many panes up it is: of two places on top, the one on the pane is where the element goes. */
+    internal val depth: Int
+        get() = page?.depth ?: 0
 
     /** On a page that has been laid out before: one already on screen, not one arriving. */
     internal fun isOnShownPage(): Boolean = page?.coordinates != null
@@ -379,8 +406,9 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
 
     /** How far from where it rests its page is drawn: zero at rest, or for an anchor on no page. */
     internal fun pageOffset(host: LayoutCoordinates, pagesOrigin: Offset): Offset {
-        val pageCoordinates = page?.coordinates?.takeIf { it.isAttached } ?: return Offset.Zero
-        return host.localPositionOf(pageCoordinates, Offset.Zero) - pagesOrigin
+        val page = page ?: return Offset.Zero
+        val pageCoordinates = page.coordinates?.takeIf { it.isAttached } ?: return Offset.Zero
+        return host.localPositionOf(pageCoordinates, Offset.Zero) - page.origin(host, pagesOrigin)
     }
 
     /** Where it is on screen, page transitions and all, in the host's pixels. */
@@ -394,8 +422,9 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
      */
     internal fun restBounds(host: LayoutCoordinates, pagesOrigin: Offset): Rect? {
         val own = coordinates?.takeIf { it.isAttached } ?: return null
-        val pageCoordinates = page?.coordinates?.takeIf { it.isAttached } ?: return actualBounds(host)
-        return Rect(pagesOrigin + pageCoordinates.localPositionOf(own, Offset.Zero), own.size.toSize())
+        val page = page ?: return actualBounds(host)
+        val pageCoordinates = page.coordinates?.takeIf { it.isAttached } ?: return actualBounds(host)
+        return Rect(page.origin(host, pagesOrigin) + pageCoordinates.localPositionOf(own, Offset.Zero), own.size.toSize())
     }
 
     /** How far the lists it is in have scrolled it, in its page: what a flight follows one to one. */
@@ -589,8 +618,12 @@ private sealed interface Aim {
     /** The anchor on the page on top, where it will rest once that page does. */
     class At(val anchor: FlightAnchor) : Aim
 
-    /** Under a back gesture: [progress] of the way from the page on top to the one behind it. */
-    class Between(val top: FlightAnchor, val back: FlightAnchor, val progress: Float) : Aim
+    /**
+     * In a hand: [progress] of the way from [from] to [to] — under a back gesture, from the page on top
+     * to the one behind it; with a pane held, from what is under the pane to the pane. [home] is the
+     * one of the two it belongs to if the hand lets go now.
+     */
+    class Between(val from: FlightAnchor, val to: FlightAnchor, val progress: Float, val home: FlightAnchor) : Aim
 
     /** No page on top has it: home to the last place it was going, wherever that page is now. */
     class Follow(val anchor: FlightAnchor) : Aim
@@ -655,7 +688,10 @@ internal class Flight(first: FlightAnchor) {
         // happened to register first. Lazy lists compose their items while they are laid out, so which
         // one that is cannot be told from the order.
         val resting = home
-        if (resting != null && !resting.placed && !resting.isOnShownPage() && anchor.isOnShownPage()) {
+        // The same for a screen composed with its pane already in place — a screen come back to, or
+        // restored: the element is on the pane, where it was left, not on its way there.
+        val onPaneInPlace = anchor.depth > (resting?.depth ?: 0) && anchor.page?.pane?.isSettled == true
+        if (resting != null && !resting.placed && ((!resting.isOnShownPage() && anchor.isOnShownPage()) || onPaneInPlace)) {
             home = anchor
             lookFrom = anchor
             lookTo = anchor
@@ -683,13 +719,24 @@ internal class Flight(first: FlightAnchor) {
 
     private fun aim(navigation: FlightNavigation): Aim {
         val current = navigation.current
-        val top = anchors.filter { it.placed && it.isOn(current) }.maxByOrNull { it.order }
+        // A pane in a hand, with the element on it and a place for it underneath: between the two, as
+        // far along as the hand has the pane.
+        val inHand = anchors.filter { it.placed && it.isInHand(current) }.maxWithOrNull(Topmost)
+        if (inHand != null) {
+            val held = inHand.page
+            val under = anchors.filter { it.placed && it.page !== held && it.stands(current) }.maxWithOrNull(Topmost)
+            val pane = held?.pane
+            if (under != null && pane != null) {
+                return Aim.Between(under, inHand, pane.presence.coerceIn(0f, 1f), home = if (pane.isOpen) inHand else under)
+            }
+        }
+        val top = anchors.filter { it.placed && it.stands(current) }.maxWithOrNull(Topmost)
         if (top != null) {
             val progress = navigation.gesture()
             if (progress != null && !top.held) {
                 val backPages = navigation.back
                 val back = anchors.filter { it.placed && it.isOn(backPages) }.maxByOrNull { it.order }
-                if (back != null && back !== top) return Aim.Between(top, back, progress)
+                if (back != null && back !== top) return Aim.Between(top, back, progress, home = top)
             }
             return Aim.At(top)
         }
@@ -722,11 +769,13 @@ internal class Flight(first: FlightAnchor) {
         val aim = aim(navigation)
         val resting = home
         if (resting != null) {
+            // Somewhere to go, and leave to go: an end can keep the element until what the screen draws
+            // over it is out of the way.
             val takesOff = when (aim) {
                 is Aim.At -> aim.anchor !== resting
                 is Aim.Between -> true
                 else -> false
-            }
+            } && resting.canLeave()
             val at = resting.actualBounds(host) ?: return
             if (!takesOff) {
                 trail = at.center
@@ -782,13 +831,13 @@ internal class Flight(first: FlightAnchor) {
                 landsOn = anchor.takeIf { arrived }
             }
             is Aim.Between -> {
-                val from = aim.top.restBounds(host, pagesOrigin) ?: return
-                val to = aim.back.restBounds(host, pagesOrigin) ?: return
+                val from = aim.from.restBounds(host, pagesOrigin) ?: return
+                val to = aim.to.restBounds(host, pagesOrigin) ?: return
                 target = lerp(from, to, aim.progress)
-                lookBetween(aim.top, aim.back)
+                lookBetween(aim.from, aim.to)
                 morphTarget = aim.progress
                 if (underFinger) spring = springs.gesture
-                aimedAt = aim.top
+                aimedAt = aim.home
                 scrolled = null
                 landsOn = null
             }
@@ -893,7 +942,7 @@ internal class Flight(first: FlightAnchor) {
         body.morphVelocity = 0f
     }
 
-    /** Under a gesture the look goes from the page on top's to the one behind it, as the place does. */
+    /** In a hand the look goes from one end's to the other's, as the place does. */
     private fun lookBetween(top: FlightAnchor, back: FlightAnchor) {
         if (lookFrom === top && lookTo === back) return
         if (lookFrom === back && lookTo === top) {
@@ -933,6 +982,9 @@ internal class Flight(first: FlightAnchor) {
         home?.let { return it.actualBounds(host) } ?: drawnBody(host, pagesOrigin, jumpPx)
 
     private companion object {
+        /** Of two places on top: the one on the pane over the other, then the newer. */
+        val Topmost: Comparator<FlightAnchor> = compareBy({ it.depth }, { it.order })
+
         /** A page that moved less than this since the frame before is still. */
         const val StillPx = 0.5f
 
