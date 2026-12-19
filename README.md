@@ -116,7 +116,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts of your app
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-flight:1.2.0")
+    implementation("com.github.angelomarzocchi:compose-flight:1.2.1")
 }
 ```
 
