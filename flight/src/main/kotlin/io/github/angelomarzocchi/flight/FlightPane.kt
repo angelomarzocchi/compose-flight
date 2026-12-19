@@ -277,7 +277,8 @@ public fun rememberFlightPaneState(
  *
  * Back closes an open pane, predictively: under the gesture the presence follows the finger, and let
  * go it carries on at the speed the finger gave it. A back handler composed inside [content], or
- * after the pane, comes first, as always.
+ * after the pane, comes first, as always; and so does a pane open over this one — composed after it
+ * beside it, or beside a pane it is in — even if this one registered its back later.
  *
  * @param motion how the content moves with the presence: a [PageMotion], asked with `arriving`
  *   true and `back` false whichever way the pane is going.
@@ -298,13 +299,20 @@ public fun FlightPane(
         state.host = host
         onDispose { if (state.host === host) state.host = null }
     }
+    DisposableEffect(page, host) {
+        host?.panes?.add(page)
+        onDispose { host?.panes?.remove(page) }
+    }
+    SideEffect { page.takesBack = backEnabled }
+    // A pane open over this one, beside it or beside a pane it is in, answers back first.
+    val covered by remember(page, host) { derivedStateOf { host != null && page.isCovered(host.panes) } }
 
     // Without a dispatcher — a preview, a test of one composable — there is no back to answer.
     val gestureState = if (LocalNavigationEventDispatcherOwner.current != null) {
         val gesture = rememberNavigationEventState(currentInfo = PaneInfo, backInfo = listOf(PaneInfo))
         NavigationBackHandler(
             state = gesture,
-            isBackEnabled = backEnabled && state.isOpen,
+            isBackEnabled = backEnabled && state.isOpen && !covered,
             onBackCompleted = { state.close() },
         )
         val inGesture by remember(gesture) {

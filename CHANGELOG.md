@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1
+
+- **Fix**: of two panes over the same page, the one composed later is on top, as it is drawn — and so is
+  everything on it. An element with an end on a pane inside the first pane and one on the second went to
+  the inner pane, because it was more panes up, and stayed under the second: it now goes to the second,
+  and flies back to the inner pane as that one closes.
+- **Fix**: back closes the pane on top. A pane opened inside another one registered its back after the
+  panes composed beside that one, so back closed it even with a pane open over it; now a pane open over
+  another on the same page answers first.
+
 ## 1.2.0
 
 - **New**: `FlightPane` and `FlightPaneState` — a layer that comes and goes over a page without the back

@@ -154,7 +154,12 @@ val SlideFromEnd = PageMotion { presence, _, _ -> translationX = size.width * (1
   `addPosition(change.position)`, which on a moving node reads a fraction of the speed, or its opposite.
   A gesture that starts on what does not move (the page under the pane) has none of this.
 - **Back** closes an open pane predictively; pass `backEnabled = false` to handle it yourself. A
-  `BackHandler` composed inside the content, or after the pane, comes first when enabled.
+  `BackHandler` composed inside the content, or after the pane, comes first when enabled; so does a
+  pane open over this one on the same page, even one this pane's content composed later.
+- **Several panes over one page**: compose them all, always, in the order they are drawn — a pane hides
+  its own content when closed, so never put one in an `if`. Of two panes side by side, the one composed
+  later is over the other, and so is a pane inside it: an element with an end on each goes to the later
+  one, and back closes it first.
 - **Never read `pane.presence` in composition**: it changes every frame. Read it in `graphicsLayer` or
   draw lambdas; in composition read `isOpen`, `isHeld`, or a `derivedStateOf { pane.isVisible }`.
 - Everything that moves with the pane should be a function of its presence (the `motion`, a dimming, a

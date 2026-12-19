@@ -88,6 +88,9 @@ public class FlightHostState {
 
     private val flights = mutableStateMapOf<Any, Flight>()
 
+    /** The panes composed under this host: of two, back goes to the one drawn over the other. */
+    internal val panes = mutableStateListOf<FlightPage>()
+
     /** Ticks once a frame while something flies: read in draw, it is what redraws the flights. */
     internal var frame by mutableIntStateOf(0)
         private set
@@ -382,10 +385,6 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
 
     /** On a pane a hand is holding. */
     internal fun isInHand(current: Set<Any>): Boolean = page?.isHeld(current) == true
-
-    /** How many panes up it is: of two places on top, the one on the pane is where the element goes. */
-    internal val depth: Int
-        get() = page?.depth ?: 0
 
     /** On a page that has been laid out before: one already on screen, not one arriving. */
     internal fun isOnShownPage(): Boolean = page?.coordinates != null
@@ -690,7 +689,7 @@ internal class Flight(first: FlightAnchor) {
         val resting = home
         // The same for a screen composed with its pane already in place — a screen come back to, or
         // restored: the element is on the pane, where it was left, not on its way there.
-        val onPaneInPlace = anchor.depth > (resting?.depth ?: 0) && anchor.page?.pane?.isSettled == true
+        val onPaneInPlace = anchor.page?.pane?.isSettled == true && FlightPage.compareOnTop(anchor.page, resting?.page) > 0
         if (resting != null && !resting.placed && ((!resting.isOnShownPage() && anchor.isOnShownPage()) || onPaneInPlace)) {
             home = anchor
             lookFrom = anchor
@@ -982,8 +981,13 @@ internal class Flight(first: FlightAnchor) {
         home?.let { return it.actualBounds(host) } ?: drawnBody(host, pagesOrigin, jumpPx)
 
     private companion object {
-        /** Of two places on top: the one on the pane over the other, then the newer. */
-        val Topmost: Comparator<FlightAnchor> = compareBy({ it.depth }, { it.order })
+        /**
+         * Of two places on top: the one drawn over the other — on a pane over the other's page, or on
+         * the later of two panes over the same page — then the newer.
+         */
+        val Topmost: Comparator<FlightAnchor> = Comparator { a, b ->
+            FlightPage.compareOnTop(a.page, b.page).takeIf { it != 0 } ?: a.order.compareTo(b.order)
+        }
 
         /** A page that moved less than this since the frame before is still. */
         const val StillPx = 0.5f

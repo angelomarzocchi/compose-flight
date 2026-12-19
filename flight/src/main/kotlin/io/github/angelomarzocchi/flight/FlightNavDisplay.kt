@@ -6,7 +6,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +26,7 @@ import androidx.navigation3.scene.rememberSceneState
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A drop-in for Navigation 3's `NavDisplay` whose pages are presences on springs, and which tells a
@@ -151,6 +155,81 @@ internal class FlightPage(val key: Any, val pane: FlightPaneState? = null, val p
 
     /** How many panes up from the navigation's pages: what is on a pane is over what is under it. */
     val depth: Int = if (pane == null) 0 else (parent?.depth ?: 0) + 1
+
+    /**
+     * When it was first composed. Of two panes over the same page, the one composed later is drawn over
+     * the other, as a box draws its children — so long as both are always composed, which a pane is
+     * meant to be: it shows and hides its content itself.
+     */
+    val born: Long = births.getAndIncrement()
+
+    /** A pane whose back is on: back is its own, unless a pane open over it answers first. Snapshot state. */
+    var takesBack: Boolean by mutableStateOf(false)
+
+    /** On screen: a page, or a pane open over one that is. Reads snapshot state. */
+    fun isUp(): Boolean = pane?.isOpen != false && parent?.isUp() != false
+
+    /** On [other], or on a pane composed in it. */
+    fun isIn(other: FlightPage): Boolean {
+        var page: FlightPage? = this
+        while (page != null) {
+            if (page === other) return true
+            page = page.parent
+        }
+        return false
+    }
+
+    /**
+     * Under a pane open over it on the same navigation page, not inside it, that answers back: back is
+     * that pane's. A pane composed
+     * in another's content registers its back after the panes composed beside that one, and the last
+     * registered answers first — whatever is drawn over it. Reads snapshot state.
+     */
+    fun isCovered(panes: Collection<FlightPage>): Boolean {
+        val root = root()
+        return panes.any {
+            it !== this && it.takesBack && it.root() === root && it.isUp() && !it.isIn(this) && compareOnTop(it, this) > 0
+        }
+    }
+
+    /** The navigation's page this one is over. */
+    private fun root(): FlightPage = parent?.root() ?: this
+
+    /** From the navigation's page down to this one. */
+    private fun chain(): List<FlightPage> {
+        val pages = ArrayList<FlightPage>(depth + 1)
+        var page: FlightPage? = this
+        while (page != null) {
+            pages += page
+            page = page.parent
+        }
+        pages.reverse()
+        return pages
+    }
+
+    internal companion object {
+        private val births = AtomicLong()
+
+        /**
+         * Which of two pages is drawn over the other: positive when [a] is, zero for the same page. A
+         * pane is over the pages under it; of two panes over the same page — however many panes up
+         * each one's anchor is — the one composed later; of pages of two navigation entries, the one
+         * more panes up, as before.
+         */
+        fun compareOnTop(a: FlightPage?, b: FlightPage?): Int {
+            if (a === b) return 0
+            if (a == null || b == null) return (a?.depth ?: 0).compareTo(b?.depth ?: 0)
+            val ofA = a.chain()
+            val ofB = b.chain()
+            if (ofA[0] !== ofB[0]) return a.depth.compareTo(b.depth)
+            var i = 1
+            while (i < ofA.size && i < ofB.size && ofA[i] === ofB[i]) i++
+            // One is on a pane over the other's page: the pane is on top.
+            if (i == ofA.size || i == ofB.size) return ofA.size.compareTo(ofB.size)
+            // Two panes over the same page: the one drawn later.
+            return ofA[i].born.compareTo(ofB[i].born)
+        }
+    }
 
     /**
      * On top, for an element to go to: one of the navigation's [current] pages, or a pane that is
