@@ -207,7 +207,7 @@ There is no `LocalNavAnimatedContentScope` inside `FlightNavDisplay`; use `Local
 | `FlightPaint { size, from, to, morph -> }` | Draws the element in the air, `morph` 0→1 from one end's look to the other's. |
 | `progressBetween(from, to, value, fallback)` | How far a growing element has grown: drive the rest of a morph off its size. |
 | `FlightLayer.Chrome` + `FlightOverlay(state, layer)` | For an element that flies out of the app bars, over them. |
-| `PageMotion`, `DefaultPageMotion` | How a page moves as its presence goes 0→1: slide, fade, scale, a veil (`under`/`over`), `covers`. |
+| `PageMotion`, `DefaultPageMotion` | How a page moves as its presence goes 0→1: slide, fade, scale, a veil (`under`/`over`), `covers`; `forDirection` for its mirror image, read from right to left. |
 | `LocalPagePresence` | A page's presence, for what moves with it. |
 | `FlightSprings`, `FlightSpring` | The springs: spatial (with a small bounce), effects, gesture. |
 | `FlightHostState.isInAir(key)`, `drawnBounds(key)` | For tests: whether an element flies, where it is drawn. |
@@ -375,7 +375,11 @@ Unit tests for the spring body (frame-rate independence, turning round without a
 Robolectric tests that drive a real `FlightHost` + `FlightNavDisplay` frame by frame: a push flies and
 lands, popping halfway turns the same flight round with no jump, and a predictive back gesture holds
 the element between the two pages, cancelling and completing. A paint draws in the element's own
-bounds. `:demo:testDebugUnitTest` is the cost against Compose's shared elements, above.
+bounds. An entry shared by two scenes — a list alone, then beside its page — is composed once, and the
+element lands in the pane it is in. `:demo:testDebugUnitTest` is the cost against Compose's shared elements, above.
+
+`./gradlew :flight:apiCheck` compares the public API with `flight/api/flight.api`; `apiDump` writes it
+again when a change is meant. How a version goes out is in [RELEASING.md](RELEASING.md).
 
 ## Using it with an AI coding assistant
 

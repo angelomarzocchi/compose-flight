@@ -88,6 +88,8 @@ cross-fades the two ends' recordings as the size changes; `single = true` scales
   use it to start work that should wait for the transition (e.g. requesting focus).
 - **Lazy lists**: anchors inside `LazyColumn` items work, including while the list scrolls; the flight
   rides the scroll. Give the item a stable `key`.
+- **Two panes** (a `SceneStrategy` that puts a list beside its page): works as in `NavDisplay`. An entry in
+  both the scene leaving and the one arriving is composed once, in the one the navigation is going to.
 - **One layer per element**: every anchor of one key must use the same `FlightLayer`.
 
 ## Placement
@@ -110,7 +112,8 @@ val Fade = PageMotion { presence, arriving, back -> alpha = presence.coerceIn(0f
 
 `arriving`/`back` say how the current trip began and stay fixed if it is turned round. Clamp alpha:
 the presence can overshoot 0..1 slightly. Override `under`/`over` to paint a backdrop or a veil inside
-the page's layer, and `covers = true` for a motion where the new page always grows over the old one.
+the page's layer, `forDirection` to give the mirror image on a right-to-left screen (`translationX` is always
+towards the right; `DefaultPageMotion` already does it), and `covers = true` for a motion where the new page always grows over the old one.
 
 ## An element under the finger
 

@@ -12,9 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onRoot
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -108,7 +106,7 @@ class CostTest {
     /** One frame, drawn: Robolectric draws only when asked to, and a capture draws the window. */
     private fun frame(times: Int = 1) = repeat(times) {
         rule.mainClock.advanceTimeByFrame()
-        rule.onRoot().captureToImage()
+        rule.drawFrame()
     }
 
     private fun Meter.reset() {
