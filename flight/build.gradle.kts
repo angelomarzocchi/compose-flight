@@ -13,6 +13,8 @@ plugins {
     alias(libs.plugins.maven.publish)
 }
 
+apply(from = rootProject.file("gradle/robolectric.gradle.kts"))
+
 android {
     namespace = "io.github.angelomarzocchi.flight"
     compileSdk = 37

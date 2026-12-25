@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+apply(from = rootProject.file("gradle/robolectric.gradle.kts"))
+
 android {
     namespace = "io.github.angelomarzocchi.flight.demo"
     compileSdk = 37
