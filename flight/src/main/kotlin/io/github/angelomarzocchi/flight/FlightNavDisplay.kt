@@ -7,6 +7,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -146,9 +148,15 @@ internal class FlightPage(val key: Any, val pane: FlightPaneState? = null, val p
 
     /**
      * Where the page rests, outside its own motion: a pane's own box. Null for the navigation's pages,
-     * which all rest where the navigation is.
+     * which rest where their [scene] has them.
      */
     var rest: LayoutCoordinates? = null
+
+    /**
+     * The box of the scene the page is in: a page that is one of two panes rests where its pane is, not
+     * where the navigation is.
+     */
+    var scene: SceneBox? = null
 
     /** How much of the page is left, 0 to 1: its presence, for what is in the air on its behalf. */
     var shown: State<Float>? = null
@@ -241,9 +249,16 @@ internal class FlightPage(val key: Any, val pane: FlightPaneState? = null, val p
     /** In a hand, over a page that is on top: its elements hang between it and what is under. */
     fun isHeld(current: Set<Any>): Boolean = pane?.isHeld == true && parent?.stands(current) != false
 
-    /** Where it rests, in the host's pixels: the navigation's [pagesOrigin], or its own box. */
-    fun origin(host: LayoutCoordinates, pagesOrigin: Offset): Offset =
-        rest?.takeIf { it.isAttached }?.let { host.localPositionOf(it, Offset.Zero) } ?: pagesOrigin
+    /**
+     * Where it rests, in the host's pixels: its own box, or its place in its scene, which fills the
+     * navigation at [pagesOrigin].
+     */
+    fun origin(host: LayoutCoordinates, pagesOrigin: Offset): Offset {
+        rest?.takeIf { it.isAttached }?.let { return host.localPositionOf(it, Offset.Zero) }
+        val scene = scene?.coordinates?.takeIf { it.isAttached } ?: return pagesOrigin
+        val own = coordinates?.takeIf { it.isAttached } ?: return pagesOrigin
+        return pagesOrigin + scene.localPositionOf(own, Offset.Zero)
+    }
 }
 
 /** The page an anchor is on; null outside a navigation entry, where an anchor is on no page. */
@@ -253,12 +268,40 @@ internal val LocalFlightPage = staticCompositionLocalOf<FlightPage?> { null }
  * Wraps every page in a box that reports where the page's content is, and tells what is inside which
  * page it is on. The box passes its constraints through untouched: the page is laid out exactly as it
  * would be without it.
+ *
+ * An entry that is in two scenes on screen together is composed in one of them, and moves to the other
+ * with all its state. Navigation 3 has a decorator of its own for it, told by `NavDisplay` which scene
+ * has the entry through a local nobody else can reach: hence this one.
  */
-private fun <T : Any> flightPages(): NavEntryDecorator<T> = NavEntryDecorator { entry ->
+private fun <T : Any> flightPages(): NavEntryDecorator<T> {
+    val contents = HashMap<Any, @Composable (@Composable () -> Unit) -> Unit>()
+    return NavEntryDecorator(onPop = { contents.remove(it) }) { entry ->
+        if (entry.contentKey !in LocalEntriesElsewhere.current) {
+            key(entry.contentKey) {
+                // Remembered here too: a popped entry is still shown while its page leaves.
+                val content = remember { contents.getOrPut(entry.contentKey) { movableContentOf { content -> content() } } }
+                content { PageContent(entry) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageContent(entry: NavEntry<*>) {
+    val host = LocalFlightHost.current
     val page = remember(entry.contentKey) { FlightPage(entry.contentKey) }
     // The presence is PresenceDisplay's, already provided round the page.
     val shown = LocalPagePresence.current?.rememberShown()
-    SideEffect { page.shown = shown }
+    val scene = LocalSceneBox.current
+    // On its way to another scene: where its elements are drawn is read now, before it is laid out there.
+    val seen = remember(scene) { if (page.scene != null) host?.restingOn(page) else null }
+    SideEffect {
+        page.shown = shown
+        if (page.scene !== scene) {
+            page.scene = scene
+            seen?.forEach { (flight, bounds) -> host?.leaveFrom(flight, bounds) }
+        }
+    }
     CompositionLocalProvider(LocalFlightPage provides page) {
         Box(Modifier.onPlaced { page.coordinates = it }, propagateMinConstraints = true) {
             entry.Content()

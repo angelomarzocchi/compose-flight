@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -152,6 +153,24 @@ public class FlightHostState {
         val origin = pagesOrigin(host)
         flights.values.forEach { it.step(host, origin, navigation, frameNanos, dtNanos, durationScale, springs, jumpPx) }
         frame++
+    }
+
+    /** The elements resting on [page], and where each is drawn. Read without observing it. */
+    internal fun restingOn(page: FlightPage): Map<Flight, Rect> = Snapshot.withoutReadObservation {
+        val host = coordinates?.takeIf { it.isAttached } ?: return@withoutReadObservation emptyMap()
+        val seen = HashMap<Flight, Rect>()
+        flights.values.forEach { flight ->
+            val home = flight.home?.takeIf { it.page?.isIn(page) == true }
+            home?.actualBounds(host)?.let { seen[flight] = it }
+        }
+        seen
+    }
+
+    /** [flight]'s page has gone to another scene, which may not be in place yet: see [Flight.leaveFrom]. */
+    internal fun leaveFrom(flight: Flight, bounds: Rect) {
+        flight.leaveFrom(bounds, navigation.current)
+        frame++
+        wake()
     }
 
     /**
@@ -689,8 +708,11 @@ internal class Flight(first: FlightAnchor) {
         val resting = home
         // The same for a screen composed with its pane already in place — a screen come back to, or
         // restored: the element is on the pane, where it was left, not on its way there.
+        // And for two pages that arrive together, side by side: it is on the one it would go to.
+        val together = resting?.page != null && !resting.isOnShownPage() &&
+            anchor.page != null && !anchor.isOnShownPage() && Topmost.compare(anchor, resting) > 0
         val onPaneInPlace = anchor.page?.pane?.isSettled == true && FlightPage.compareOnTop(anchor.page, resting?.page) > 0
-        if (resting != null && !resting.placed && ((!resting.isOnShownPage() && anchor.isOnShownPage()) || onPaneInPlace)) {
+        if (resting != null && !resting.placed && ((!resting.isOnShownPage() && anchor.isOnShownPage()) || onPaneInPlace || together)) {
             home = anchor
             lookFrom = anchor
             lookTo = anchor
@@ -784,22 +806,13 @@ internal class Flight(first: FlightAnchor) {
             // Take-off: where the element is drawn this very frame, page and all — and as fast as its
             // page was carrying it, if it was: a page can move on the first frame of a back gesture, a
             // frame before the page behind is there to fly to.
-            body.snapTo(at)
+            takeOff(resting, at)
             val from = trail
             if (from != null && frameNanos - trailNanos in 1..dtNanos * 2) {
                 body.push((at.center - from) * (NanosPerSecond / (frameNanos - trailNanos)))
             }
             trail = null
-            lookFrom = resting
-            lookTo = resting
-            body.morph = 1f
-            body.morphVelocity = 0f
-            fade = 1f
-            fadeFrom = null
             underFinger = aim is Aim.Between
-            scrolled = null
-            lastPageOffset = null
-            home = null
         }
 
         val target: Rect
@@ -863,6 +876,35 @@ internal class Flight(first: FlightAnchor) {
         }
         // Landing: on its target and still, so the anchor draws it where it already is.
         if (landsOn != null && landsOn.canLand() && body.isAtRest(target, morphTarget)) home = landsOn
+    }
+
+    /** Off [from], drawn at [at], and still. */
+    private fun takeOff(from: FlightAnchor, at: Rect) {
+        body.snapTo(at)
+        lookFrom = from
+        lookTo = from
+        body.morph = 1f
+        body.morphVelocity = 0f
+        fade = 1f
+        fadeFrom = null
+        underFinger = false
+        scrolled = null
+        lastPageOffset = null
+        home = null
+    }
+
+    /**
+     * The page it rests on has moved to another scene in this very composition — a list alone, now
+     * beside the page it opened — while [at] is where the eye has the element. With another end to go
+     * to on the [current] pages it takes off from there: a frame later it would be wherever the
+     * arriving scene has got to.
+     */
+    fun leaveFrom(at: Rect, current: Set<Any>) {
+        val resting = home ?: return
+        if (anchors.any { it !== resting && it.stands(current) } && resting.canLeave()) {
+            takeOff(resting, at)
+            trail = null
+        }
     }
 
     /**

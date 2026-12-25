@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,6 +92,8 @@ public fun interface PageMotion {
  *   them still; let go, they carry on at the speed the finger gave them.
  * - A page stays composed until its presence is 0; the pages are RESUMED only once nothing moves,
  *   as `NavDisplay` does.
+ * - An entry in two scenes at once — a list alone, and the list with a page beside it — is composed in
+ *   one of them, with its state: the one the navigation is going to ([entriesElsewhere]).
  * - What is on a page reads its presence from [LocalPagePresence]. There is no
  *   `LocalNavAnimatedContentScope` here, and reading it would throw.
  *
@@ -149,6 +154,12 @@ internal fun <T : Any> PresenceDisplay(
     // very composition a change of page makes them move, a frame before the frame loop does.
     val settled = !state.moving && state.pages.all { it.atRest } && overlayScenes.isEmpty() && shownOverlays.isEmpty()
 
+    val elsewhere = entriesElsewhere(
+        // What the navigation is going to first — under a back gesture the page behind — then what is
+        // on its way out, from the top down.
+        overlayScenes + state.goingTo().map { it.scene } + shownOverlays + state.pages.sortedByDescending { it.z }.map { it.scene },
+    )
+
     Box(modifier, propagateMinConstraints = true) {
         // A finger reaches the page on top of the stack, wherever the motion draws it. A page leaving
         // the top but drawn over it — a pop, or a push sent back halfway — would take the touches meant
@@ -166,6 +177,8 @@ internal fun <T : Any> PresenceDisplay(
                 CompositionLocalProvider(
                     LocalLifecycleOwner provides lifecycleOwner,
                     LocalPagePresence provides presence,
+                    LocalSceneBox provides page.box,
+                    LocalEntriesElsewhere provides elsewhere.getValue(page.key),
                 ) {
                     Box(
                         Modifier
@@ -173,7 +186,8 @@ internal fun <T : Any> PresenceDisplay(
                             .drawWithContent {
                                 if (over) drawing.record { this@drawWithContent.drawContent() } else drawContent()
                             }
-                            .graphicsLayer { with(page.motion) { place(page.presence, page.arriving, page.back) } },
+                            .graphicsLayer { with(page.motion) { place(page.presence, page.arriving, page.back) } }
+                            .onPlaced { page.box.coordinates = it },
                         propagateMinConstraints = true,
                     ) {
                         // Each on a layer of its own: they change every frame, the page does not.
@@ -205,6 +219,8 @@ internal fun <T : Any> PresenceDisplay(
                 CompositionLocalProvider(
                     LocalLifecycleOwner provides lifecycleOwner,
                     LocalPagePresence provides presence,
+                    LocalSceneBox provides null,
+                    LocalEntriesElsewhere provides elsewhere[PageKey(overlay)].orEmpty(),
                 ) {
                     // Above every page: an overlay draws its own sheet, scrim and exit.
                     Box(Modifier.zIndex(OverlayZ), propagateMinConstraints = true) { overlay.content() }
@@ -220,6 +236,35 @@ internal fun <T : Any> PresenceDisplay(
     }
 }
 
+/**
+ * For each of [scenes], the entries it leaves to one before it. An entry can be in two scenes on screen
+ * together, but it has one state and one place: composed in both, its saved state would be asked for
+ * twice, which is a crash.
+ */
+private fun entriesElsewhere(scenes: List<Scene<*>>): Map<PageKey, Set<Any>> {
+    val taken = HashSet<Any>()
+    val elsewhere = HashMap<PageKey, Set<Any>>()
+    scenes.forEach { scene ->
+        val key = PageKey(scene)
+        if (key !in elsewhere) {
+            elsewhere[key] = taken.toSet()
+            scene.entries.forEach { taken += it.contentKey }
+        }
+    }
+    return elsewhere
+}
+
+/** The entries, by content key, that the scene round here has but another one shows. */
+internal val LocalEntriesElsewhere = compositionLocalOf<Set<Any>> { emptySet() }
+
+/** Where a scene is laid out, inside its own motion: what an entry's place in it is measured from. */
+internal class SceneBox {
+    var coordinates: LayoutCoordinates? = null
+}
+
+/** The box of the scene round here; null in an overlay, which lays itself out. */
+internal val LocalSceneBox = compositionLocalOf<SceneBox?> { null }
+
 /** A scene, as NavDisplay tells two apart: its class and its key. */
 private data class PageKey(val type: Class<*>, val key: Any) {
     constructor(scene: Scene<*>) : this(scene.javaClass, scene.key)
@@ -229,6 +274,7 @@ private data class PageKey(val type: Class<*>, val key: Any) {
 @Stable
 private class PresencePage<T : Any>(val key: PageKey, scene: Scene<T>, presence: Float, val z: Float) {
     var scene by mutableStateOf(scene)
+    val box = SceneBox()
 
     private val presenceState = mutableFloatStateOf(presence)
     var presence: Float
@@ -315,6 +361,9 @@ private class PresenceState<T : Any> {
     private var lastWasPop = false
 
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
+
+    /** The pages the navigation is going to: under a back gesture the one behind, then the one on top. */
+    fun goingTo(): List<PresencePage<T>> = listOfNotNull(gestureBack, page(currentKey))
 
     private fun page(key: PageKey?): PresencePage<T>? = pages.firstOrNull { it.key == key }
 
