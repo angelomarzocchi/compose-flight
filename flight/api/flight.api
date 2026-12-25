@@ -1,0 +1,153 @@
+public final class io/github/angelomarzocchi/flight/FlightAnchor {
+	public static final field $stable I
+	public final fun getCanLand ()Lkotlin/jvm/functions/Function0;
+	public final fun getCanLeave ()Lkotlin/jvm/functions/Function0;
+	public final fun getHeld ()Z
+	public final fun getLook ()Ljava/lang/Object;
+	public final fun hasOtherEnd ()Z
+	public final fun isAway ()Z
+	public final fun setCanLand (Lkotlin/jvm/functions/Function0;)V
+	public final fun setCanLeave (Lkotlin/jvm/functions/Function0;)V
+	public final fun setHeld (Z)V
+	public final fun setLook (Ljava/lang/Object;)V
+}
+
+public final class io/github/angelomarzocchi/flight/FlightHostState {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun drawnBounds (Ljava/lang/Object;)Landroidx/compose/ui/geometry/Rect;
+	public final fun drawnBy (Ljava/lang/Object;)Ljava/lang/Object;
+	public final fun isFlying ()Z
+	public final fun isInAir (Ljava/lang/Object;)Z
+}
+
+public final class io/github/angelomarzocchi/flight/FlightKt {
+	public static final fun FlightHost (Landroidx/compose/ui/Modifier;Lio/github/angelomarzocchi/flight/FlightHostState;Lio/github/angelomarzocchi/flight/FlightSprings;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun FlightOverlay (Lio/github/angelomarzocchi/flight/FlightHostState;Lio/github/angelomarzocchi/flight/FlightLayer;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+	public static final fun flightAnchor (Landroidx/compose/ui/Modifier;Lio/github/angelomarzocchi/flight/FlightAnchor;)Landroidx/compose/ui/Modifier;
+	public static final fun flightHole (Landroidx/compose/ui/Modifier;Lio/github/angelomarzocchi/flight/FlightAnchor;)Landroidx/compose/ui/Modifier;
+	public static final fun getLocalFlightHost ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun progressBetween (FFFF)F
+	public static final fun progressBetween-2gUpsbU (JJJF)F
+	public static final fun recordedFlightAnchor-6a0pyJM (Landroidx/compose/ui/Modifier;Lio/github/angelomarzocchi/flight/FlightAnchor;FLandroidx/compose/runtime/Composer;II)Landroidx/compose/ui/Modifier;
+	public static final fun rememberFlightAnchor (Ljava/lang/Object;Lio/github/angelomarzocchi/flight/FlightPaint;Lio/github/angelomarzocchi/flight/FlightLayer;Landroidx/compose/runtime/Composer;II)Lio/github/angelomarzocchi/flight/FlightAnchor;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightLayer : java/lang/Enum {
+	public static final field Chrome Lio/github/angelomarzocchi/flight/FlightLayer;
+	public static final field Content Lio/github/angelomarzocchi/flight/FlightLayer;
+	public static final field Local Lio/github/angelomarzocchi/flight/FlightLayer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/angelomarzocchi/flight/FlightLayer;
+	public static fun values ()[Lio/github/angelomarzocchi/flight/FlightLayer;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightNavDisplayKt {
+	public static final fun FlightNavDisplay (Ljava/util/List;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function0;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function0;Lio/github/angelomarzocchi/flight/PageMotion;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun getDefaultPageMotion ()Lio/github/angelomarzocchi/flight/PageMotion;
+}
+
+public abstract interface class io/github/angelomarzocchi/flight/FlightPaint {
+	public abstract fun paint-eZhPAX0 (Landroidx/compose/ui/graphics/drawscope/DrawScope;JLjava/lang/Object;Ljava/lang/Object;F)V
+}
+
+public final class io/github/angelomarzocchi/flight/FlightPaneDefaults {
+	public static final field $stable I
+	public static final field INSTANCE Lio/github/angelomarzocchi/flight/FlightPaneDefaults;
+	public final fun getMotion ()Lio/github/angelomarzocchi/flight/PageMotion;
+	public final fun getSpring ()Lio/github/angelomarzocchi/flight/FlightSpring;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightPaneKt {
+	public static final fun FlightPane (Lio/github/angelomarzocchi/flight/FlightPaneState;Landroidx/compose/ui/Modifier;Lio/github/angelomarzocchi/flight/PageMotion;ZLkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;II)V
+	public static final fun rememberFlightPaneState (ZLio/github/angelomarzocchi/flight/FlightSpring;Landroidx/compose/runtime/Composer;II)Lio/github/angelomarzocchi/flight/FlightPaneState;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightPaneState {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (ZLio/github/angelomarzocchi/flight/FlightSpring;)V
+	public synthetic fun <init> (ZLio/github/angelomarzocchi/flight/FlightSpring;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun close ()V
+	public final fun dragBy (F)V
+	public final fun dragTo (F)V
+	public final fun getPresence ()F
+	public final fun hold ()V
+	public final fun isHeld ()Z
+	public final fun isOpen ()Z
+	public final fun isSettled ()Z
+	public final fun isVisible ()Z
+	public final fun nudge (F)V
+	public final fun open ()V
+	public final fun release (ZF)V
+	public static synthetic fun release$default (Lio/github/angelomarzocchi/flight/FlightPaneState;ZFILjava/lang/Object;)V
+}
+
+public final class io/github/angelomarzocchi/flight/FlightSpring {
+	public static final field $stable I
+	public static final field Companion Lio/github/angelomarzocchi/flight/FlightSpring$Companion;
+	public fun <init> (FF)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDampingRatio ()F
+	public final fun getStiffness ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightSpring$Companion {
+	public final fun getEffects ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public final fun getGesture ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public final fun getSpatial ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public final fun of (Landroidx/compose/animation/core/FiniteAnimationSpec;Lio/github/angelomarzocchi/flight/FlightSpring;)Lio/github/angelomarzocchi/flight/FlightSpring;
+}
+
+public final class io/github/angelomarzocchi/flight/FlightSprings {
+	public static final field $stable I
+	public static final field Companion Lio/github/angelomarzocchi/flight/FlightSprings$Companion;
+	public fun <init> ()V
+	public fun <init> (Lio/github/angelomarzocchi/flight/FlightSpring;Lio/github/angelomarzocchi/flight/FlightSpring;Lio/github/angelomarzocchi/flight/FlightSpring;)V
+	public synthetic fun <init> (Lio/github/angelomarzocchi/flight/FlightSpring;Lio/github/angelomarzocchi/flight/FlightSpring;Lio/github/angelomarzocchi/flight/FlightSpring;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEffects ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public final fun getGesture ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public final fun getSpatial ()Lio/github/angelomarzocchi/flight/FlightSpring;
+	public fun hashCode ()I
+}
+
+public final class io/github/angelomarzocchi/flight/FlightSprings$Companion {
+	public final fun getDefault ()Lio/github/angelomarzocchi/flight/FlightSprings;
+}
+
+public abstract interface class io/github/angelomarzocchi/flight/PageMotion {
+	public fun getCovers ()Z
+	public fun over (Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
+	public abstract fun place (Landroidx/compose/ui/graphics/GraphicsLayerScope;FZZ)V
+	public fun under (Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
+}
+
+public final class io/github/angelomarzocchi/flight/PageMotion$DefaultImpls {
+	public static fun getCovers (Lio/github/angelomarzocchi/flight/PageMotion;)Z
+	public static fun over (Lio/github/angelomarzocchi/flight/PageMotion;Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
+	public static fun under (Lio/github/angelomarzocchi/flight/PageMotion;Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
+}
+
+public abstract interface class io/github/angelomarzocchi/flight/PagePresence {
+	public abstract fun isSettled ()Z
+	public abstract fun rememberShown (Landroidx/compose/runtime/Composer;I)Landroidx/compose/runtime/State;
+}
+
+public final class io/github/angelomarzocchi/flight/PagePresenceKt {
+	public static final fun getLocalPagePresence ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
+public final class io/github/angelomarzocchi/flight/RecordedLook {
+	public static final field $stable I
+}
+
+public final class io/github/angelomarzocchi/flight/RecordedPaint : io/github/angelomarzocchi/flight/FlightPaint {
+	public static final field $stable I
+	public fun <init> (ZZ)V
+	public synthetic fun <init> (ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun paint-eZhPAX0 (Landroidx/compose/ui/graphics/drawscope/DrawScope;JLjava/lang/Object;Ljava/lang/Object;F)V
+}
+
