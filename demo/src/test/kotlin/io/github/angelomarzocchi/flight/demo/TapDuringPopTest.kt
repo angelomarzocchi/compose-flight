@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -119,6 +118,6 @@ class TapDuringPopTest {
 
     private fun frame(times: Int = 1) = repeat(times) {
         rule.mainClock.advanceTimeByFrame()
-        rule.onRoot().captureToImage()
+        rule.drawFrame()
     }
 }
