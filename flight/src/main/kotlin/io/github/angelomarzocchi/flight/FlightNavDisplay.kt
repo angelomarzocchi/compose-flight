@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -127,15 +129,24 @@ public fun <T : Any> FlightNavDisplay(
  * A slide and a fade: the page coming to the top from half a width towards the start, the one
  * leaving going a whole width — towards the start on a push, the end on a pop.
  */
-public val DefaultPageMotion: PageMotion = PageMotion { presence, arriving, back ->
-    val width = size.width
-    translationX = (1f - presence) * when {
-        arriving -> -width / 2f
-        back -> width
-        else -> -width
+public val DefaultPageMotion: PageMotion = SlideAndFade(towardsStart = -1f)
+
+private class SlideAndFade(private val towardsStart: Float) : PageMotion {
+    override fun GraphicsLayerScope.place(presence: Float, arriving: Boolean, back: Boolean) {
+        val width = size.width
+        translationX = (1f - presence) * towardsStart * when {
+            arriving -> width / 2f
+            back -> -width
+            else -> width
+        }
+        alpha = presence.coerceIn(0f, 1f)
     }
-    alpha = presence.coerceIn(0f, 1f)
+
+    override fun forDirection(layoutDirection: LayoutDirection): PageMotion =
+        if (layoutDirection == LayoutDirection.Rtl) RightToLeft else DefaultPageMotion
 }
+
+private val RightToLeft = SlideAndFade(towardsStart = 1f)
 
 /**
  * One page of the navigation, as Flight sees it: the entry's [key], and where its content is laid

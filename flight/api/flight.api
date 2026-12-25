@@ -119,6 +119,7 @@ public final class io/github/angelomarzocchi/flight/FlightSprings$Companion {
 }
 
 public abstract interface class io/github/angelomarzocchi/flight/PageMotion {
+	public fun forDirection (Landroidx/compose/ui/unit/LayoutDirection;)Lio/github/angelomarzocchi/flight/PageMotion;
 	public fun getCovers ()Z
 	public fun over (Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
 	public abstract fun place (Landroidx/compose/ui/graphics/GraphicsLayerScope;FZZ)V
@@ -126,6 +127,7 @@ public abstract interface class io/github/angelomarzocchi/flight/PageMotion {
 }
 
 public final class io/github/angelomarzocchi/flight/PageMotion$DefaultImpls {
+	public static fun forDirection (Lio/github/angelomarzocchi/flight/PageMotion;Landroidx/compose/ui/unit/LayoutDirection;)Lio/github/angelomarzocchi/flight/PageMotion;
 	public static fun getCovers (Lio/github/angelomarzocchi/flight/PageMotion;)Z
 	public static fun over (Lio/github/angelomarzocchi/flight/PageMotion;Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V
 	public static fun under (Lio/github/angelomarzocchi/flight/PageMotion;Landroidx/compose/ui/graphics/drawscope/DrawScope;FZZ)V

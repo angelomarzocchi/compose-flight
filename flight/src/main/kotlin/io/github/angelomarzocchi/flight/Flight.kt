@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.filter
@@ -442,7 +441,8 @@ public class FlightAnchor internal constructor(internal val page: FlightPage?, i
         val own = coordinates?.takeIf { it.isAttached } ?: return null
         val page = page ?: return actualBounds(host)
         val pageCoordinates = page.coordinates?.takeIf { it.isAttached } ?: return actualBounds(host)
-        return Rect(page.origin(host, pagesOrigin) + pageCoordinates.localPositionOf(own, Offset.Zero), own.size.toSize())
+        // Its box as it is drawn, not its size as it is laid out: something between the two may scale it.
+        return pageCoordinates.localBoundingBoxOf(own, clipBounds = false).translate(page.origin(host, pagesOrigin))
     }
 
     /** How far the lists it is in have scrolled it, in its page: what a flight follows one to one. */

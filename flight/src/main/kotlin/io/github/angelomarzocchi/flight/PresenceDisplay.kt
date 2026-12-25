@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -78,6 +80,14 @@ public fun interface PageMotion {
      * new page grows over the old one, whichever way the stack happened to go.
      */
     public val covers: Boolean get() = false
+
+    /**
+     * This motion for a screen read in [layoutDirection]: itself, unless it says otherwise. The
+     * `translationX` of [place] is towards the right whichever way the screen is read, and a
+     * GraphicsLayerScope does not know which: a motion that goes by start and end gives its mirror
+     * image here for right to left, as [DefaultPageMotion] does.
+     */
+    public fun forDirection(layoutDirection: LayoutDirection): PageMotion = this
 }
 
 /**
@@ -115,13 +125,14 @@ internal fun <T : Any> PresenceDisplay(
     val inGesture by remember(navigationEventState) {
         derivedStateOf { navigationEventState.transitionState is NavigationEventTransitionState.InProgress }
     }
+    val direction = LocalLayoutDirection.current
     // As composed: the page a change brings is on screen in this very frame.
     state.arrange(
         current = scene,
         gestureBack = previousScene.takeIf { inGesture },
         entryKeys = sceneState.entries.map { it.contentKey },
-        pageMotion = pageMotion,
-        gestureMotion = gestureMotion,
+        pageMotion = { pageMotion().forDirection(direction) },
+        gestureMotion = gestureMotion.forDirection(direction),
     )
 
     LaunchedEffect(state, navigationEventState) {

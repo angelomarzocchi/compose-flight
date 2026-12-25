@@ -25,6 +25,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -347,6 +348,8 @@ public fun FlightPane(
     // Derived: the presence changes every frame, whether there is something to show does not.
     val visible by remember(state) { derivedStateOf { state.isVisible } }
     if (!visible) return
+    val direction = LocalLayoutDirection.current
+    val placed = remember(motion, direction) { motion.forDirection(direction) }
     val presence = remember(state) { PanePresence(state) }
     val shown = presence.rememberShown()
     SideEffect { page.shown = shown }
@@ -357,7 +360,7 @@ public fun FlightPane(
         // Where it rests: outside the motion, which the box inside carries.
         Box(modifier.onPlaced { page.rest = it }, propagateMinConstraints = true) {
             Box(
-                Modifier.graphicsLayer { with(motion) { place(state.presence, arriving = true, back = false) } },
+                Modifier.graphicsLayer { with(placed) { place(state.presence, arriving = true, back = false) } },
                 propagateMinConstraints = true,
             ) {
                 // Each on a layer of its own: they change every frame, the content does not.
@@ -365,7 +368,7 @@ public fun FlightPane(
                     Modifier
                         .matchParentSize()
                         .graphicsLayer()
-                        .drawBehind { with(motion) { under(state.presence, arriving = true, back = false) } },
+                        .drawBehind { with(placed) { under(state.presence, arriving = true, back = false) } },
                 )
                 Box(Modifier.onPlaced { page.coordinates = it }, propagateMinConstraints = true) {
                     content()
@@ -374,7 +377,7 @@ public fun FlightPane(
                     Modifier
                         .matchParentSize()
                         .graphicsLayer()
-                        .drawBehind { with(motion) { over(state.presence, arriving = true, back = false) } },
+                        .drawBehind { with(placed) { over(state.presence, arriving = true, back = false) } },
                 )
             }
         }
