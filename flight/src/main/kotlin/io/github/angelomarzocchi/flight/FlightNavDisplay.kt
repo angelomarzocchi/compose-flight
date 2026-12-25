@@ -27,7 +27,6 @@ import androidx.navigation3.scene.SceneInfo
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.scene.rememberSceneState
-import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import java.util.concurrent.atomic.AtomicLong
@@ -107,12 +106,7 @@ public fun <T : Any> FlightNavDisplay(
             navigation.current = current
             navigation.back = previous?.entries?.mapTo(HashSet()) { it.contentKey } ?: emptySet()
             // As NavDisplay reads it: a gesture is a predictive back only with somewhere to go back to.
-            navigation.gesture = {
-                (gestureState.transitionState as? NavigationEventTransitionState.InProgress)
-                    ?.takeIf { navigation.back.isNotEmpty() }
-                    ?.latestEvent
-                    ?.progress
-            }
+            navigation.gesture = { if (navigation.back.isEmpty()) null else gestureState.progress() }
         }
     }
 

@@ -105,12 +105,7 @@ internal class FlightBody {
     var morph = 0f
     var morphVelocity = 0f
 
-    /**
-     * Time not yet stepped, under a millisecond. animation-core's spring takes whole milliseconds
-     * (`FloatSpringSpec` truncates the nanos), so a 16.67 ms frame stepped as it comes would run the
-     * spring 4% slow at 60 Hz and as much again at 120: the rest is carried to the next frame instead.
-     */
-    private var carryNanos = 0L
+    private val clock = SpringClock()
 
     val bounds: Rect
         get() = Rect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
@@ -128,7 +123,7 @@ internal class FlightBody {
         vy = 0f
         vw = 0f
         vh = 0f
-        carryNanos = 0L
+        clock.reset()
     }
 
     /** Already moving as it takes off, at [velocity] per second: its page was carrying it. */
@@ -151,11 +146,8 @@ internal class FlightBody {
     }
 
     fun step(dtNanos: Long, target: Rect, morphTarget: Float, spring: FlightSpring, morphSpring: FlightSpring) {
-        val total = carryNanos + dtNanos
-        val millis = total / NanosPerMilli
-        carryNanos = total - millis * NanosPerMilli
-        if (millis <= 0L) return
-        val t = millis * NanosPerMilli
+        val t = clock.take(dtNanos)
+        if (t <= 0L) return
 
         val from = AnimationVector4D(cx, cy, w, h)
         val to = AnimationVector4D(target.center.x, target.center.y, target.width, target.height)
@@ -193,7 +185,6 @@ internal class FlightBody {
             abs(morph - morphTarget) < RestMorph
 
     private companion object {
-        const val NanosPerMilli = 1_000_000L
         const val RestPx = 0.5f
         const val RestPxPerSecond = 25f
         const val RestMorph = 0.01f

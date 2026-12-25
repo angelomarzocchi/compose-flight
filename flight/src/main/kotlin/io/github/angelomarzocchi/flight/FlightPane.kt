@@ -1,6 +1,5 @@
 package io.github.angelomarzocchi.flight
 
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
@@ -12,16 +11,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
@@ -31,13 +26,7 @@ import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlin.math.abs
 
 /**
  * A pane: a layer that comes and goes over a page without the back stack knowing — a panel beside
@@ -63,14 +52,14 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
 
     internal var spring: FlightSpring = spring
 
-    private val presenceState = mutableFloatStateOf(if (open) 1f else 0f)
+    private val value = SpringValue(if (open) 1f else 0f)
 
     /**
      * How much of the pane is there: 0 gone, 1 in place. It can go a little past either when it is
      * let go of fast, or on a spring that bounces.
      */
     public val presence: Float
-        get() = presenceState.floatValue
+        get() = value.value
 
     /** Where it is going: in place, or gone. True from the moment it is told, not once it arrives. */
     public var isOpen: Boolean by mutableStateOf(open)
@@ -80,19 +69,13 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
     public var isHeld: Boolean by mutableStateOf(false)
         private set
 
-    /** At rest where it is going: written only when that changes. */
-    private var atRest by mutableStateOf(true)
-
     /** Something of it is on screen, or about to be: [FlightPane] composes its content while this holds. */
     public val isVisible: Boolean
-        get() = isOpen || isHeld || !atRest || presence > 0f
+        get() = isOpen || isHeld || !value.atRest || presence > 0f
 
     /** In place and still: it has arrived and nothing is moving it. */
     public val isSettled: Boolean
-        get() = isOpen && !isHeld && atRest
-
-    private var velocity = 0f
-    private var target = if (open) 1f else 0f
+        get() = isOpen && !isHeld && value.atRest
 
     /** On the gesture's spring: a back gesture that found the pane still. */
     private var underFinger = false
@@ -100,12 +83,10 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
     /** The hand is a back gesture's: the presence follows its progress on a spring. */
     private var backGesture = false
 
-    private var carryNanos = 0L
-
     /** The host whose flights look at this pane, to wake when it changes. */
     internal var host: FlightHostState? = null
 
-    private val wakeups = Channel<Unit>(Channel.CONFLATED)
+    internal val loop = FrameLoop { isRestless() }
 
     /** Brings it in: from where it is, at the speed it has. */
     public fun open() {
@@ -124,14 +105,14 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
     public fun hold() {
         if (backGesture) return
         isHeld = true
-        velocity = 0f
+        value.velocity = 0f
         wake()
     }
 
     /** Under the finger: the presence is [presence], kept to 0..1. Nothing happens unless it is held. */
     public fun dragTo(presence: Float) {
         if (!isHeld || backGesture) return
-        presenceState.floatValue = presence.coerceIn(0f, 1f)
+        value.value = presence.coerceIn(0f, 1f)
     }
 
     /** Under the finger: the presence changes by [delta]. */
@@ -146,7 +127,7 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
      */
     public fun release(open: Boolean, velocity: Float = 0f) {
         if (backGesture) return
-        this.velocity = velocity
+        value.velocity = velocity
         settle(open)
     }
 
@@ -156,8 +137,7 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
      */
     public fun nudge(velocity: Float) {
         if (isHeld) return
-        this.velocity += velocity
-        if (atRest) atRest = false
+        value.push(velocity)
         wake()
     }
 
@@ -166,9 +146,7 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
         underFinger = false
         isHeld = false
         isOpen = open
-        target = if (open) 1f else 0f
-        val still = isStill()
-        if (atRest != still) atRest = still
+        value.aim(if (open) 1f else 0f)
         wake()
     }
 
@@ -176,7 +154,7 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
     internal fun backGesture(active: Boolean) {
         if (active && !backGesture && isOpen && !isHeld) {
             backGesture = true
-            underFinger = isStill()
+            underFinger = value.isStill()
             isHeld = true
             wake()
         } else if (!active && backGesture) {
@@ -185,56 +163,24 @@ public class FlightPaneState(open: Boolean = false, spring: FlightSpring = Fligh
             backGesture = false
             underFinger = false
             isHeld = false
-            target = if (isOpen) 1f else 0f
+            value.aim(if (isOpen) 1f else 0f)
             wake()
         }
     }
 
-    private fun isStill(): Boolean = abs(presence - target) < RestPresence && abs(velocity) < RestVelocity
-
     /** On a finger there is nothing to step: the finger moves it. */
-    internal fun isRestless(): Boolean = if (isHeld && !backGesture) false else backGesture || !atRest || !isStill()
+    internal fun isRestless(): Boolean =
+        if (isHeld && !backGesture) false else backGesture || !value.atRest || !value.isStill()
 
     internal fun step(dtNanos: Long, durationScale: Float, backProgress: Float?) {
         if (isHeld && !backGesture) return
-        if (backGesture && backProgress != null) target = 1f - backProgress.coerceIn(0f, 1f)
-        if (durationScale == 0f) {
-            jump()
-        } else {
-            val total = carryNanos + (dtNanos / durationScale).toLong()
-            val millis = total / NanosPerMilli
-            carryNanos = total - millis * NanosPerMilli
-            if (millis > 0L) {
-                val t = millis * NanosPerMilli
-                val spring = if (underFinger) FlightSpring.Gesture else spring
-                val from = AnimationVector1D(presence)
-                val to = AnimationVector1D(target)
-                val v = AnimationVector1D(velocity)
-                val next = spring.scalar.getValueFromNanos(t, from, to, v).value
-                velocity = spring.scalar.getVelocityFromNanos(t, from, to, v).value
-                presenceState.floatValue = next
-            }
-        }
-        val still = isStill()
-        // Exactly there once still: a pane left a fraction of a pixel off draws its text blurred.
-        if (still && presence != target) jump()
-        if (atRest != still) atRest = still
-    }
-
-    private fun jump() {
-        presenceState.floatValue = target
-        velocity = 0f
+        if (backGesture && backProgress != null) value.aim(1f - backProgress.coerceIn(0f, 1f))
+        value.step(dtNanos, durationScale, if (underFinger) FlightSpring.Gesture else spring)
     }
 
     private fun wake() {
-        wakeups.trySend(Unit)
+        loop.wake()
         host?.wake()
-    }
-
-    internal suspend fun awaitRestless() {
-        while (!isRestless()) {
-            merge(snapshotFlow { isRestless() }.filter { it }, wakeups.receiveAsFlow()).first()
-        }
     }
 }
 
@@ -328,20 +274,8 @@ public fun FlightPane(
     }
 
     LaunchedEffect(state, gestureState) {
-        var frameNanos = NominalFrameNanos
-        while (true) {
-            state.awaitRestless()
-            var last = -1L
-            do {
-                val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-                val progress = (gestureState?.transitionState as? NavigationEventTransitionState.InProgress)
-                    ?.latestEvent?.progress
-                withFrameNanos { now ->
-                    if (last >= 0L) frameNanos = (now - last).coerceIn(1L, NominalFrameNanos * 4)
-                    state.step(if (last < 0L) frameNanos else now - last, scale, progress)
-                    last = now
-                }
-            } while (state.isRestless())
+        state.loop.run { _, dtNanos, durationScale ->
+            state.step(dtNanos, durationScale, gestureState?.progress())
         }
     }
 
@@ -394,10 +328,3 @@ private class PanePresence(private val state: FlightPaneState) : PagePresence {
     @Composable
     override fun rememberShown(): State<Float> = remember(state) { derivedStateOf { state.presence.coerceIn(0f, 1f) } }
 }
-
-/** A pane at rest: a thousandth of a full width is under a pixel on any phone. */
-private const val RestPresence = 0.0005f
-private const val RestVelocity = 0.02f
-
-private const val NanosPerMilli = 1_000_000L
-private const val NominalFrameNanos = 16_666_667L

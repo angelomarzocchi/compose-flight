@@ -1,6 +1,5 @@
 package io.github.angelomarzocchi.flight
 
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -18,10 +17,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.GraphicsLayerScope
@@ -43,12 +39,7 @@ import androidx.navigation3.scene.SceneInfo
 import androidx.navigation3.scene.SceneState
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationEventState
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlin.math.abs
 
 /**
@@ -136,22 +127,8 @@ internal fun <T : Any> PresenceDisplay(
     )
 
     LaunchedEffect(state, navigationEventState) {
-        var frameNanos = NominalFrameNanos
-        while (true) {
-            state.awaitRestless()
-            state.moving = true
-            var last = -1L
-            do {
-                val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-                val progress = (navigationEventState.transitionState as? NavigationEventTransitionState.InProgress)
-                    ?.latestEvent?.progress
-                withFrameNanos { now ->
-                    if (last >= 0L) frameNanos = (now - last).coerceIn(1L, NominalFrameNanos * 4)
-                    state.step(if (last < 0L) frameNanos else now - last, scale, progress)
-                    last = now
-                }
-            } while (state.isRestless())
-            state.moving = false
+        state.loop.run(onMoving = { state.moving = it }) { _, dtNanos, durationScale ->
+            state.step(dtNanos, durationScale, navigationEventState.progress())
         }
     }
 
@@ -163,7 +140,7 @@ internal fun <T : Any> PresenceDisplay(
     }
     // RESUMED only once nothing moves, as NavDisplay: read from the pages too, which know it in the
     // very composition a change of page makes them move, a frame before the frame loop does.
-    val settled = !state.moving && state.pages.all { it.atRest } && overlayScenes.isEmpty() && shownOverlays.isEmpty()
+    val settled = !state.moving && state.pages.all { it.spring.atRest } && overlayScenes.isEmpty() && shownOverlays.isEmpty()
 
     val elsewhere = entriesElsewhere(
         // What the navigation is going to first — under a back gesture the page behind — then what is
@@ -287,17 +264,9 @@ private class PresencePage<T : Any>(val key: PageKey, scene: Scene<T>, presence:
     var scene by mutableStateOf(scene)
     val box = SceneBox()
 
-    private val presenceState = mutableFloatStateOf(presence)
-    var presence: Float
-        get() = presenceState.floatValue
-        set(value) {
-            presenceState.floatValue = value
-        }
-    var velocity = 0f
-    var target = presence
-
-    /** At rest on its target: written only when that changes, so it can be read in composition. */
-    var atRest by mutableStateOf(true)
+    val spring = SpringValue(presence)
+    val presence: Float
+        get() = spring.value
 
     /** On the gesture's spring: a gesture that found the page still. */
     var underFinger = false
@@ -306,47 +275,17 @@ private class PresencePage<T : Any>(val key: PageKey, scene: Scene<T>, presence:
     var arriving = true
     var back = false
 
-    private var carryNanos = 0L
-
-    /** Still, where it is going. */
-    fun isStill(): Boolean = abs(presence - target) < RestPresence && abs(velocity) < RestVelocity
-
     /**
      * Still on top: a trip over, so the next one starts here with a curve of its own. A page held
      * halfway by a finger is still too, but on a trip it has not finished: that one keeps its curve.
      */
-    fun isHome(): Boolean = isStill() && abs(presence - 1f) < RestPresence
+    fun isHome(): Boolean = spring.isStill() && abs(presence - 1f) < SpringValue.RestDistance
 
     /** A new trip, from a page at rest: how it moves until it rests again. */
     fun begin(motion: PageMotion, arriving: Boolean, back: Boolean) {
         this.motion = motion
         this.arriving = arriving
         this.back = back
-    }
-
-    fun aim(target: Float) {
-        this.target = target
-        val still = isStill()
-        if (atRest != still) atRest = still
-    }
-
-    fun step(dtNanos: Long, spring: FlightSpring) {
-        val total = carryNanos + dtNanos
-        val millis = total / NanosPerMilli
-        carryNanos = total - millis * NanosPerMilli
-        if (millis <= 0L) return
-        val t = millis * NanosPerMilli
-        val from = AnimationVector1D(presence)
-        val to = AnimationVector1D(target)
-        val v = AnimationVector1D(velocity)
-        val next = spring.scalar.getValueFromNanos(t, from, to, v).value
-        velocity = spring.scalar.getVelocityFromNanos(t, from, to, v).value
-        presence = next
-    }
-
-    fun jump() {
-        presence = target
-        velocity = 0f
     }
 }
 
@@ -371,7 +310,7 @@ private class PresenceState<T : Any> {
     private var entryKeys: List<Any> = emptyList()
     private var lastWasPop = false
 
-    private val wakeups = Channel<Unit>(Channel.CONFLATED)
+    val loop = FrameLoop { isRestless() }
 
     /** The pages the navigation is going to: under a back gesture the one behind, then the one on top. */
     fun goingTo(): List<PresencePage<T>> = listOfNotNull(gestureBack, page(currentKey))
@@ -418,7 +357,7 @@ private class PresenceState<T : Any> {
                 if (page.key == key) return@forEach
                 // Leaving the top: from rest a new trip; halfway through one, the same trip turned round.
                 if (page.isHome()) page.begin(motion, arriving = false, back = pop)
-                page.aim(0f)
+                page.spring.aim(0f)
             }
             val arriving = page(key) ?: PresencePage(
                 key = key,
@@ -435,9 +374,9 @@ private class PresenceState<T : Any> {
                 it.begin(motion, arriving = true, back = pop)
                 pages += it
             }
-            arriving.aim(1f)
+            arriving.spring.aim(1f)
             currentKey = key
-            wake()
+            loop.wake()
         }
         page(key)?.let { if (it.scene != current) it.scene = current }
 
@@ -455,21 +394,21 @@ private class PresenceState<T : Any> {
             back.underFinger = still
             this.gestureTop = top
             this.gestureBack = back
-            wake()
+            loop.wake()
         } else if (gestureKey == null && this.gestureBack != null) {
             val top = gestureTop
             val back = this.gestureBack
             // Let go without going back: the stack did not change, so the two go back where they were.
             // Gone back, the change of page above has already aimed them.
             if (top != null && top.key == currentKey) {
-                top.aim(1f)
-                back?.aim(0f)
+                top.spring.aim(1f)
+                back?.spring?.aim(0f)
             }
             top?.underFinger = false
             back?.underFinger = false
             gestureTop = null
             this.gestureBack = null
-            wake()
+            loop.wake()
         }
     }
 
@@ -477,37 +416,27 @@ private class PresenceState<T : Any> {
         val top = gestureTop
         val back = gestureBack
         if (progress != null && top != null && back != null) {
-            top.aim(1f - progress)
-            back.aim(progress)
+            top.spring.aim(1f - progress)
+            back.spring.aim(progress)
         }
         pages.forEach { page ->
             val spring = if (page.underFinger) PageGestureSpring else PageSpring
-            if (durationScale == 0f) page.jump() else page.step((dtNanos / durationScale).toLong(), spring)
-            val still = page.isStill()
-            // Exactly there once still: a page left a fraction of a pixel off draws its text blurred.
-            if (still && page.presence != page.target) page.jump()
-            if (page.atRest != still) page.atRest = still
+            page.spring.step(dtNanos, durationScale, spring)
         }
         // Gone: at rest out of sight.
         pages.removeAll { page ->
-            page.key != currentKey && page !== top && page !== back && page.target <= 0f && page.isStill()
+            page.key != currentKey && page !== top && page !== back && page.spring.target <= 0f && page.spring.isStill()
         }
     }
 
     fun isRestless(): Boolean = gestureTop != null || pages.any {
-        !it.isStill() || (it.target <= 0f && it.key != currentKey)
-    }
-
-    fun wake() {
-        wakeups.trySend(Unit)
-    }
-
-    suspend fun awaitRestless() {
-        while (!isRestless()) {
-            merge(snapshotFlow { isRestless() }.filter { it }, wakeups.receiveAsFlow()).first()
-        }
+        !it.spring.isStill() || (it.spring.target <= 0f && it.key != currentKey)
     }
 }
+
+/** How far a back gesture has gone, 0 to 1; null with none in progress. Reads snapshot state. */
+internal fun NavigationEventState<*>.progress(): Float? =
+    (transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent?.progress
 
 /** NavDisplay's rule for which way a change of stack goes. */
 private fun isPop(old: List<Any>, new: List<Any>): Boolean {
@@ -521,7 +450,7 @@ private class SpringPresence(
     private val state: PresenceState<*>,
 ) : PagePresence {
     override val isSettled: Boolean
-        get() = page.key == state.currentKey && page.atRest && page.target >= 1f
+        get() = page.key == state.currentKey && page.spring.atRest && page.spring.target >= 1f
 
     @Composable
     override fun rememberShown(): State<Float> = remember(page) { derivedStateOf { page.presence.coerceIn(0f, 1f) } }
@@ -546,12 +475,6 @@ private val PageSpring = FlightSpring(Spring.DampingRatioNoBouncy, Spring.Stiffn
 /** Under the finger: the same as an element's. */
 private val PageGestureSpring = FlightSpring.Gesture
 
-/** A page at rest: a thousandth of a full width is under a pixel on any phone. */
-private const val RestPresence = 0.0005f
-private const val RestVelocity = 0.02f
-
-private const val NanosPerMilli = 1_000_000L
-private const val NominalFrameNanos = 16_666_667L
 private const val OverlayZ = 1_000_000f
 
 /** Below every page: where a page drawn by a stand-in is laid out. Pages count up from 0 by ones. */
