@@ -1,5 +1,8 @@
 import com.android.build.api.artifact.ScopedArtifact
 import com.android.build.api.variant.ScopedArtifacts
+import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.SourcesJar
 import kotlinx.validation.KotlinApiBuildTask
 import kotlinx.validation.KotlinApiCompareTask
 
@@ -7,7 +10,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.binary.compatibility.validator)
-    `maven-publish`
+    alias(libs.plugins.maven.publish)
 }
 
 android {
@@ -31,12 +34,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-
-    publishing {
-        singleVariant("release") {
-            withSourcesJar()
-        }
-    }
 }
 
 kotlin {
@@ -44,7 +41,8 @@ kotlin {
 }
 
 dependencies {
-    implementation(platform(libs.androidx.compose.bom))
+    // As api, like what it gives the versions of: an app with no BOM of its own compiles against these too.
+    api(platform(libs.androidx.compose.bom))
     api(libs.androidx.compose.foundation)
     api(libs.androidx.compose.ui)
     api(libs.androidx.navigation3.runtime)
@@ -59,33 +57,35 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-publishing {
-    publications {
-        register<MavenPublication>("release") {
-            groupId = project.group.toString()
-            artifactId = "flight"
-            version = project.version.toString()
-            afterEvaluate { from(components["release"]) }
-            pom {
-                name.set("Flight")
-                description.set("Interruptible shared-element flights and spring-driven page presence for Jetpack Compose and Navigation 3.")
-                url.set("https://github.com/angelomarzocchi/compose-flight")
-                licenses {
-                    license {
-                        name.set("The Apache License, Version 2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
-                    }
-                }
-                developers {
-                    developer {
-                        id.set("angelomarzocchi")
-                        url.set("https://github.com/angelomarzocchi")
-                    }
-                }
-                scm {
-                    url.set("https://github.com/angelomarzocchi/compose-flight")
-                }
+// To Maven Central, from .github/workflows/release.yml, signed; to JitPack, which builds the tag itself
+// with `publishToMavenLocal`, unsigned, since it has no key.
+mavenPublishing {
+    configure(AndroidSingleVariantLibrary(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources(), variant = "release"))
+    coordinates(project.group.toString(), "flight", project.version.toString())
+    publishToMavenCentral()
+    if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
+
+    pom {
+        name.set("Flight")
+        description.set("Interruptible shared-element flights and spring-driven page presence for Jetpack Compose and Navigation 3.")
+        url.set("https://github.com/angelomarzocchi/compose-flight")
+        licenses {
+            license {
+                name.set("The Apache License, Version 2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
             }
+        }
+        developers {
+            developer {
+                id.set("angelomarzocchi")
+                name.set("angelomarzocchi")
+                url.set("https://github.com/angelomarzocchi")
+            }
+        }
+        scm {
+            url.set("https://github.com/angelomarzocchi/compose-flight")
+            connection.set("scm:git:https://github.com/angelomarzocchi/compose-flight.git")
+            developerConnection.set("scm:git:ssh://git@github.com/angelomarzocchi/compose-flight.git")
         }
     }
 }
@@ -93,14 +93,14 @@ publishing {
 // The public API, written down in api/flight.api: `apiCheck` fails when it changes without the file,
 // `apiDump` writes the file again. The validator's own set-up looks for the Kotlin Android plugin, which
 // AGP 9 does without, so its tasks are given the release classes here.
-val validatorRuntime: Configuration by configurations.creating {
+val validatorRuntime = configurations.create("validatorRuntime") {
     isCanBeConsumed = false
 }
 
 dependencies {
-    validatorRuntime(libs.kotlin.metadata.jvm)
-    validatorRuntime(libs.asm)
-    validatorRuntime(libs.asm.tree)
+    "validatorRuntime"(libs.kotlin.metadata.jvm)
+    "validatorRuntime"(libs.asm)
+    "validatorRuntime"(libs.asm.tree)
 }
 
 val apiFile = layout.projectDirectory.file("api/flight.api")

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Fix**: an entry in two scenes at once — a list alone, then the list with a page beside it, from a
+  `SceneStrategy` of yours — crashed the app with "Key … was used multiple times". It is now composed
+  once, in the scene the navigation is going to, and moves there with its state, as in `NavDisplay`.
+- **Fix**: an element with an end in a pane that does not start where the navigation does, the right-hand
+  one of two, flew to the wrong place and never landed. When its page moves to another scene it takes off
+  from where it is seen, and a screen that starts with both panes has it in place at once.
+- **Fix**: an end inside something scaled (a card at the side of a carousel) was flown to at the size it is
+  laid out, and changed size in one frame as it landed. It is now flown to at the size it is drawn.
+- **Fix**: `DefaultPageMotion` goes by start and end, as it says: read from right to left it is mirrored.
+- **New**: `PageMotion.forDirection(layoutDirection)`, for a motion of yours to do the same. It is the
+  motion itself unless you say otherwise.
+- **Fix**: under a back gesture the pages followed the finger a frame behind the elements. Together now.
+- The Compose BOM comes as an `api` dependency, so an app without one compiles against the versions it runs on.
+- The public API is written down in `flight/api/flight.api`, and CI fails when it changes unannounced.
+
 ## 1.2.1
 
 - **Fix**: of two panes over the same page, the one composed later is on top, as it is drawn — and so is
